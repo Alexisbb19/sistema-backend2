@@ -23,10 +23,10 @@ class AvionetaController extends Controller
 
         // Búsqueda por código o modelo
         if ($request->has('search') && $request->search != '') {
-            $search = $request->search;
+            $search = strtolower($request->search);
             $query->where(function($q) use ($search) {
-                $q->where('codigo', 'ILIKE', "%{$search}%")
-                  ->orWhere('modelo', 'ILIKE', "%{$search}%");
+                $q->whereRaw('LOWER(codigo) LIKE ?', ["%{$search}%"])
+                ->orWhereRaw('LOWER(modelo) LIKE ?', ["%{$search}%"]);
             });
         }
 

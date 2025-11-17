@@ -8,6 +8,8 @@ use App\Http\Controllers\Api\AvionetaController;
 use App\Http\Controllers\Api\VueloController;
 use App\Http\Controllers\Api\NotificacionController;
 use App\Http\Controllers\Api\ReporteController;
+use App\Http\Controllers\Api\BitacoraController;
+use App\Http\Controllers\Api\TutorAlumnoController;
 
 // Rutas públicas
 Route::post('/login', [AuthController::class, 'login']);

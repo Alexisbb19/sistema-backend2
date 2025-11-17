@@ -29,11 +29,11 @@ class UsuarioController extends Controller
 
         // Búsqueda por nombre, apellido o correo
         if ($request->has('search') && $request->search != '') {
-            $search = $request->search;
+            $search = strtolower($request->search);
             $query->where(function($q) use ($search) {
-                $q->where('nombre', 'ILIKE', "%{$search}%")
-                  ->orWhere('apellido', 'ILIKE', "%{$search}%")
-                  ->orWhere('correo', 'ILIKE', "%{$search}%");
+                $q->whereRaw('LOWER(nombre) LIKE ?', ["%{$search}%"])
+                ->orWhereRaw('LOWER(apellido) LIKE ?', ["%{$search}%"])
+                ->orWhereRaw('LOWER(correo) LIKE ?', ["%{$search}%"]);
             });
         }
 
