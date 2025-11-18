@@ -55,6 +55,16 @@ class UsuarioController extends Controller
         return response()->json($tutores);
     }
 
+    public function getAlumnos()
+    {
+        $alumnos = Usuario::alumnos()
+            ->activos()
+            ->select('id_usuario', 'nombre', 'apellido', 'correo')
+            ->get();
+
+        return response()->json($alumnos);
+    }
+
     /**
      * Crear un nuevo usuario
      */

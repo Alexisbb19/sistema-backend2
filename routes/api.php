@@ -10,6 +10,8 @@ use App\Http\Controllers\Api\NotificacionController;
 use App\Http\Controllers\Api\ReporteController;
 use App\Http\Controllers\Api\BitacoraController;
 use App\Http\Controllers\Api\TutorAlumnoController;
+use App\Http\Controllers\Api\TutorDisponibilidadController;
+
 
 // Rutas públicas
 Route::post('/login', [AuthController::class, 'login']);
@@ -31,6 +33,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Gestión de Usuarios
         Route::apiResource('usuarios', UsuarioController::class);
         Route::get('usuarios-tutores', [UsuarioController::class, 'getTutores']);
+        Route::get('usuarios-alumnos', [UsuarioController::class, 'getAlumnos']);
         Route::post('usuarios/{id}/activate', [UsuarioController::class, 'activate']);
         Route::get('usuarios-estadisticas', [UsuarioController::class, 'estadisticas']);
         
@@ -54,6 +57,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('reportes/estado-flota', [ReporteController::class, 'estadoFlota']);
         Route::get('reportes/top-alumnos', [ReporteController::class, 'topAlumnos']);
         Route::get('reportes/tendencia-vuelos', [ReporteController::class, 'tendenciaVuelos']);
+
+        // Nuevas rutas para exportación
+        Route::middleware(['auth:sanctum', 'checkRole:Administrador'])
+        ->get('/reportes/exportar-pdf', [ReporteController::class, 'exportarPDF']);
+
+        Route::middleware(['auth:sanctum', 'checkRole:Administrador'])
+        ->get('reportes/exportar-excel', [ReporteController::class, 'exportarExcel']);
     });
     
     Route::middleware('checkRole:Tutor')->group(function () {

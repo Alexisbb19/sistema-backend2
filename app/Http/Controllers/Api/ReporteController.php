@@ -9,6 +9,7 @@ use App\Models\Avioneta;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
+use Barryvdh\DomPDF\Facade\Pdf;
 
 class ReporteController extends Controller
 {
@@ -18,7 +19,6 @@ class ReporteController extends Controller
     public function dashboard()
     {
         $data = [
-            // Estadísticas generales
             'usuarios' => [
                 'total' => Usuario::count(),
                 'alumnos' => Usuario::where('rol', 'Alumno')->count(),
@@ -38,7 +38,10 @@ class ReporteController extends Controller
                 'cancelados' => Vuelo::where('estado', 'Cancelado')->count(),
                 'horas_voladas' => Vuelo::where('estado', 'Completado')->sum('horas_voladas'),
                 'hoy' => Vuelo::whereDate('fecha', Carbon::today())->count(),
-                'esta_semana' => Vuelo::whereBetween('fecha', [Carbon::now()->startOfWeek(), Carbon::now()->endOfWeek()])->count(),
+                'esta_semana' => Vuelo::whereBetween('fecha', [
+                    Carbon::now()->startOfWeek(), 
+                    Carbon::now()->endOfWeek()
+                ])->count(),
             ],
         ];
 
@@ -46,59 +49,123 @@ class ReporteController extends Controller
     }
 
     /**
-     * Vuelos por tutor
+     * Vuelos por tutor con filtros y paginación
      */
     public function vuelosPorTutor(Request $request)
     {
         $fechaInicio = $request->get('fecha_inicio', Carbon::now()->subMonths(3));
         $fechaFin = $request->get('fecha_fin', Carbon::now());
+        $search = $request->get('search', '');
+        $perPage = $request->get('per_page', 10);
+        $orderBy = $request->get('order_by', 'total_vuelos');
+        $orderDir = $request->get('order_dir', 'desc');
 
-        $vuelosPorTutor = Vuelo::select('tutor_id', DB::raw('count(*) as total_vuelos'), DB::raw('sum(horas_voladas) as total_horas'))
+        $query = Vuelo::select(
+                'tutor_id', 
+                DB::raw('count(*) as total_vuelos'), 
+                DB::raw('COALESCE(SUM(CAST(horas_voladas AS DECIMAL(10,2))), 0) as total_horas'),
+                DB::raw('COALESCE(avg(horas_voladas), 0) as promedio_horas')
+            )
             ->with('tutor:id_usuario,nombre,apellido')
             ->whereBetween('fecha', [$fechaInicio, $fechaFin])
-            ->groupBy('tutor_id')
-            ->orderBy('total_vuelos', 'desc')
-            ->get();
+            ->groupBy('tutor_id');
 
-        return response()->json($vuelosPorTutor);
+        // Búsqueda por nombre
+        if ($search) {
+            $query->whereHas('tutor', function($q) use ($search) {
+                $q->where('nombre', 'like', "%{$search}%")
+                  ->orWhere('apellido', 'like', "%{$search}%");
+            });
+        }
+
+        // Ordenamiento
+        $query->orderBy($orderBy, $orderDir);
+
+        // Si se solicita paginación
+        if ($request->get('paginate', true)) {
+            return response()->json($query->paginate($perPage));
+        }
+
+        // Sin paginación para exportar
+        return response()->json($query->get());
     }
 
     /**
-     * Vuelos por alumno
+     * Vuelos por alumno con filtros y paginación
      */
     public function vuelosPorAlumno(Request $request)
     {
         $fechaInicio = $request->get('fecha_inicio', Carbon::now()->subMonths(3));
         $fechaFin = $request->get('fecha_fin', Carbon::now());
+        $search = $request->get('search', '');
+        $perPage = $request->get('per_page', 10);
+        $orderBy = $request->get('order_by', 'total_horas');
+        $orderDir = $request->get('order_dir', 'desc');
 
-        $vuelosPorAlumno = Vuelo::select('alumno_id', DB::raw('count(*) as total_vuelos'), DB::raw('sum(horas_voladas) as total_horas'))
+        $query = Vuelo::select(
+                'alumno_id', 
+                DB::raw('count(*) as total_vuelos'), 
+                DB::raw('COALESCE(sum(horas_voladas), 0) as total_horas'),
+                DB::raw('COALESCE(avg(horas_voladas), 0) as promedio_horas')
+            )
             ->with('alumno:id_usuario,nombre,apellido')
             ->whereBetween('fecha', [$fechaInicio, $fechaFin])
             ->where('estado', 'Completado')
-            ->groupBy('alumno_id')
-            ->orderBy('total_horas', 'desc')
-            ->get();
+            ->groupBy('alumno_id');
 
-        return response()->json($vuelosPorAlumno);
+        if ($search) {
+            $query->whereHas('alumno', function($q) use ($search) {
+                $q->where('nombre', 'like', "%{$search}%")
+                  ->orWhere('apellido', 'like', "%{$search}%");
+            });
+        }
+
+        $query->orderBy($orderBy, $orderDir);
+
+        if ($request->get('paginate', true)) {
+            return response()->json($query->paginate($perPage));
+        }
+
+        return response()->json($query->get());
     }
 
     /**
-     * Uso de avionetas
+     * Uso de avionetas con filtros
      */
     public function usoAvionetas(Request $request)
     {
         $fechaInicio = $request->get('fecha_inicio', Carbon::now()->subMonths(3));
         $fechaFin = $request->get('fecha_fin', Carbon::now());
+        $search = $request->get('search', '');
+        $perPage = $request->get('per_page', 10);
+        $orderBy = $request->get('order_by', 'total_horas');
+        $orderDir = $request->get('order_dir', 'desc');
 
-        $usoAvionetas = Vuelo::select('avioneta_id', DB::raw('count(*) as total_vuelos'), DB::raw('sum(horas_voladas) as total_horas'))
+        $query = Vuelo::select(
+                'avioneta_id', 
+                DB::raw('count(*) as total_vuelos'), 
+                DB::raw('COALESCE(sum(horas_voladas), 0) as total_horas'),
+                DB::raw('COALESCE(avg(horas_voladas), 0) as promedio_horas')
+            )
             ->with('avioneta:id_avioneta,codigo,modelo')
             ->whereBetween('fecha', [$fechaInicio, $fechaFin])
             ->where('estado', 'Completado')
-            ->groupBy('avioneta_id')
-            ->orderBy('total_horas', 'desc')
-            ->get();
+            ->groupBy('avioneta_id');
 
-        return response()->json($usoAvionetas);
+        if ($search) {
+            $query->whereHas('avioneta', function($q) use ($search) {
+                $q->where('codigo', 'like', "%{$search}%")
+                  ->orWhere('modelo', 'like', "%{$search}%");
+            });
+        }
+
+        $query->orderBy($orderBy, $orderDir);
+
+        if ($request->get('paginate', true)) {
+            return response()->json($query->paginate($perPage));
+        }
+
+        return response()->json($query->get());
     }
 
     /**
@@ -114,7 +181,6 @@ class ReporteController extends Controller
             ->select('fecha', 'hora_inicio')
             ->get();
 
-        // Organizar datos por día de la semana y hora
         $heatmap = [];
         $diasSemana = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 
@@ -179,12 +245,20 @@ class ReporteController extends Controller
     public function topAlumnos(Request $request)
     {
         $limit = $request->get('limit', 10);
+        $fechaInicio = $request->get('fecha_inicio');
+        $fechaFin = $request->get('fecha_fin');
 
-        $topAlumnos = Usuario::select('usuario.id_usuario', 'usuario.nombre', 'usuario.apellido')
+        $query = Usuario::select('usuario.id_usuario', 'usuario.nombre', 'usuario.apellido')
             ->join('vuelo', 'usuario.id_usuario', '=', 'vuelo.alumno_id')
             ->where('usuario.rol', 'Alumno')
-            ->where('vuelo.estado', 'Completado')
-            ->selectRaw('sum(vuelo.horas_voladas) as total_horas')
+            ->where('vuelo.estado', 'Completado');
+
+        if ($fechaInicio && $fechaFin) {
+            $query->whereBetween('vuelo.fecha', [$fechaInicio, $fechaFin]);
+        }
+
+        $topAlumnos = $query
+            ->selectRaw('COALESCE(sum(vuelo.horas_voladas), 0) as total_horas')
             ->selectRaw('count(vuelo.id_vuelo) as total_vuelos')
             ->groupBy('usuario.id_usuario', 'usuario.nombre', 'usuario.apellido')
             ->orderBy('total_horas', 'desc')
@@ -197,17 +271,177 @@ class ReporteController extends Controller
     /**
      * Tendencia de vuelos (últimos 30 días)
      */
-    public function tendenciaVuelos()
+    public function tendenciaVuelos(Request $request)
     {
+        $dias = $request->get('dias', 30);
+        
         $tendencia = Vuelo::select(
                 DB::raw('DATE(fecha) as fecha'),
                 DB::raw('count(*) as total')
             )
-            ->where('fecha', '>=', Carbon::now()->subDays(30))
+            ->where('fecha', '>=', Carbon::now()->subDays($dias))
             ->groupBy('fecha')
             ->orderBy('fecha', 'asc')
             ->get();
 
         return response()->json($tendencia);
+    }
+
+    /**
+     * Exportar reporte a PDF
+     */
+    public function exportarPDF(Request $request)
+    {
+        $tipo = $request->get('tipo', 'general');
+        $fechaInicio = $request->get('fecha_inicio', Carbon::now()->subMonths(3));
+        $fechaFin = $request->get('fecha_fin', Carbon::now());
+
+        $data = [
+            'fecha_generacion' => Carbon::now()->format('d/m/Y H:i'),
+            'periodo' => Carbon::parse($fechaInicio)->format('d/m/Y') . ' - ' . Carbon::parse($fechaFin)->format('d/m/Y'),
+        ];
+
+        switch ($tipo) {
+            case 'tutores':
+                $data['titulo'] = 'Reporte de Vuelos por Tutor';
+                $data['datos'] = $this->getDatosTutores($fechaInicio, $fechaFin);
+                break;
+            case 'alumnos':
+                $data['titulo'] = 'Reporte de Vuelos por Alumno';
+                $data['datos'] = $this->getDatosAlumnos($fechaInicio, $fechaFin);
+                break;
+            case 'avionetas':
+                $data['titulo'] = 'Reporte de Uso de Avionetas';
+                $data['datos'] = $this->getDatosAvionetas($fechaInicio, $fechaFin);
+                break;
+            default:
+                $data['titulo'] = 'Reporte General';
+                $data['dashboard'] = $this->dashboard()->getData();
+                break;
+        }
+
+        $pdf = Pdf::loadView('reportes.pdf', $data);
+        return $pdf->download('reporte_' . $tipo . '_' . time() . '.pdf');
+    }
+
+    /**
+     * Exportar a Excel (CSV)
+     */
+    public function exportarExcel(Request $request)
+    {
+        $tipo = $request->get('tipo', 'general');
+        $fechaInicio = $request->get('fecha_inicio', Carbon::now()->subMonths(3));
+        $fechaFin = $request->get('fecha_fin', Carbon::now());
+
+        $datos = [];
+        $filename = 'reporte_' . $tipo . '_' . time() . '.csv';
+
+        switch ($tipo) {
+            case 'tutores':
+                $datos = $this->getDatosTutores($fechaInicio, $fechaFin);
+                break;
+            case 'alumnos':
+                $datos = $this->getDatosAlumnos($fechaInicio, $fechaFin);
+                break;
+            case 'avionetas':
+                $datos = $this->getDatosAvionetas($fechaInicio, $fechaFin);
+                break;
+        }
+
+        $headers = [
+            'Content-Type' => 'text/csv',
+            'Content-Disposition' => "attachment; filename=\"$filename\"",
+        ];
+
+        $callback = function() use ($datos, $tipo) {
+            $file = fopen('php://output', 'w');
+            
+            // Headers según tipo
+            if ($tipo === 'tutores') {
+                fputcsv($file, ['Tutor', 'Total Vuelos', 'Horas Totales', 'Promedio hrs/Vuelo']);
+                foreach ($datos as $item) {
+                    fputcsv($file, [
+                        $item['tutor']['nombre'] . ' ' . $item['tutor']['apellido'],
+                        $item['total_vuelos'],
+                        $item['total_horas'],
+                        $item['promedio_horas']
+                    ]);
+                }
+            } elseif ($tipo === 'alumnos') {
+                fputcsv($file, ['Alumno', 'Total Vuelos', 'Horas Totales', 'Promedio hrs/Vuelo']);
+                foreach ($datos as $item) {
+                    fputcsv($file, [
+                        $item['alumno']['nombre'] . ' ' . $item['alumno']['apellido'],
+                        $item['total_vuelos'],
+                        $item['total_horas'],
+                        $item['promedio_horas']
+                    ]);
+                }
+            } elseif ($tipo === 'avionetas') {
+                fputcsv($file, ['Código', 'Modelo', 'Total Vuelos', 'Horas Totales']);
+                foreach ($datos as $item) {
+                    fputcsv($file, [
+                        $item['avioneta']['codigo'],
+                        $item['avioneta']['modelo'],
+                        $item['total_vuelos'],
+                        $item['total_horas']
+                    ]);
+                }
+            }
+
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
+    // Métodos auxiliares privados
+    private function getDatosTutores($fechaInicio, $fechaFin)
+    {
+        return Vuelo::select(
+                'tutor_id', 
+                DB::raw('count(*) as total_vuelos'), 
+                DB::raw('COALESCE(sum(horas_voladas), 0) as total_horas'),
+                DB::raw('COALESCE(avg(horas_voladas), 0) as promedio_horas')
+            )
+            ->with('tutor:id_usuario,nombre,apellido')
+            ->whereBetween('fecha', [$fechaInicio, $fechaFin])
+            ->groupBy('tutor_id')
+            ->orderBy('total_vuelos', 'desc')
+            ->get()
+            ->toArray();
+    }
+
+    private function getDatosAlumnos($fechaInicio, $fechaFin)
+    {
+        return Vuelo::select(
+                'alumno_id', 
+                DB::raw('count(*) as total_vuelos'), 
+                DB::raw('COALESCE(sum(horas_voladas), 0) as total_horas'),
+                DB::raw('COALESCE(avg(horas_voladas), 0) as promedio_horas')
+            )
+            ->with('alumno:id_usuario,nombre,apellido')
+            ->whereBetween('fecha', [$fechaInicio, $fechaFin])
+            ->where('estado', 'Completado')
+            ->groupBy('alumno_id')
+            ->orderBy('total_horas', 'desc')
+            ->get()
+            ->toArray();
+    }
+
+    private function getDatosAvionetas($fechaInicio, $fechaFin)
+    {
+        return Vuelo::select(
+                'avioneta_id', 
+                DB::raw('count(*) as total_vuelos'), 
+                DB::raw('COALESCE(sum(horas_voladas), 0) as total_horas')
+            )
+            ->with('avioneta:id_avioneta,codigo,modelo')
+            ->whereBetween('fecha', [$fechaInicio, $fechaFin])
+            ->where('estado', 'Completado')
+            ->groupBy('avioneta_id')
+            ->orderBy('total_horas', 'desc')
+            ->get()
+            ->toArray();
     }
 }
