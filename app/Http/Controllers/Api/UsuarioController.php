@@ -69,37 +69,56 @@ class UsuarioController extends Controller
      * Crear un nuevo usuario
      */
     public function store(Request $request)
-    {
-        $request->validate([
-            'nombre' => 'required|string|max:100',
-            'apellido' => 'required|string|max:100',
-            'correo' => 'required|email|unique:usuario,correo|max:150',
-            'password' => 'required|string|min:6',
-            'telefono' => 'nullable|string|max:30',
-            'rol' => ['required', Rule::in(['Administrador', 'Tutor', 'Alumno'])],
-            'tutor_asignado_id' => 'nullable|exists:usuario,id_usuario',
-            'notas' => 'nullable|string',
-        ]);
+{
+    $request->validate([
+        'nombre' => 'required|string|max:100|regex:/^[a-zA-ZÁÉÍÓÚáéíóúñÑ\s]+$/',
+        'apellido' => 'required|string|max:100|regex:/^[a-zA-ZÁÉÍÓÚáéíóúñÑ\s]+$/',
+        'correo' => 'required|email|unique:usuario,correo|max:150',
 
-        $usuario = Usuario::create([
-            'nombre' => $request->nombre,
-            'apellido' => $request->apellido,
-            'correo' => $request->correo,
-            'password' => Hash::make($request->password),
-            'telefono' => $request->telefono,
-            'rol' => $request->rol,
-            'tutor_asignado_id' => $request->tutor_asignado_id,
-            'notas' => $request->notas,
-            'activo' => true,
-        ]);
+        // En crear → password obligatorio
+        'password' => [
+            'required',
+            'string',
+            'min:6',
+            'regex:/^(?=.*[a-zA-Z])(?=.*[0-9]).+$/'
+        ],
 
-        $usuario->load('tutorAsignado');
+        'telefono' => [
+            'nullable',
+            'regex:/^[0-9]{4}-[0-9]{4}$/'
+        ],
 
+        'rol' => ['required', Rule::in(['Administrador', 'Tutor', 'Alumno'])],
+        'tutor_asignado_id' => 'nullable|exists:usuario,id_usuario',
+        'notas' => 'nullable|string',
+    ]);
+
+    if ($request->rol !== 'Alumno' && $request->tutor_asignado_id) {
         return response()->json([
-            'message' => 'Usuario creado exitosamente',
-            'usuario' => $usuario
-        ], 201);
+            'message' => 'Solo los alumnos pueden tener tutor asignado'
+        ], 422);
     }
+
+    $usuario = Usuario::create([
+        'nombre' => $request->nombre,
+        'apellido' => $request->apellido,
+        'correo' => $request->correo,
+        'password' => Hash::make($request->password),
+        'telefono' => $request->telefono,
+        'rol' => $request->rol,
+        'tutor_asignado_id' => $request->tutor_asignado_id,
+        'notas' => $request->notas,
+        'activo' => true,
+    ]);
+
+    $usuario->load('tutorAsignado');
+
+    return response()->json([
+        'message' => 'Usuario creado exitosamente',
+        'usuario' => $usuario
+    ], 201);
+}
+
 
     /**
      * Obtener un usuario específico
@@ -118,19 +137,36 @@ class UsuarioController extends Controller
         $usuario = Usuario::findOrFail($id);
 
         $request->validate([
-            'nombre' => 'required|string|max:100',
-            'apellido' => 'required|string|max:100',
-            'correo' => ['required', 'email', 'max:150', Rule::unique('usuario', 'correo')->ignore($id, 'id_usuario')],
-            'password' => 'nullable|string|min:6',
-            'telefono' => 'nullable|string|max:30',
+            'nombre' => 'required|string|max:100|regex:/^[a-zA-ZÁÉÍÓÚáéíóúñÑ\s]+$/',
+            'apellido' => 'required|string|max:100|regex:/^[a-zA-ZÁÉÍÓÚáéíóúñÑ\s]+$/',
+            'correo' => 'required|email|max:150|unique:usuario,correo,' . $usuario->id_usuario . ',id_usuario',
+
+            // En actualizar → password opcional
+            'password' => [
+                'nullable',
+                'string',
+                'min:6',
+                'regex:/^(?=.*[a-zA-Z])(?=.*[0-9]).+$/'
+            ],
+
+            'telefono' => [
+                'nullable',
+                'regex:/^[0-9]{4}-[0-9]{4}$/'
+            ],
+
             'rol' => ['required', Rule::in(['Administrador', 'Tutor', 'Alumno'])],
             'tutor_asignado_id' => 'nullable|exists:usuario,id_usuario',
             'notas' => 'nullable|string',
-            'activo' => 'boolean',
         ]);
 
+        if ($request->rol !== 'Alumno' && $request->tutor_asignado_id) {
+            return response()->json([
+                'message' => 'Solo los alumnos pueden tener tutor asignado'
+            ], 422);
+        }
+
         $data = $request->except('password');
-        
+
         if ($request->filled('password')) {
             $data['password'] = Hash::make($request->password);
         }
@@ -143,6 +179,7 @@ class UsuarioController extends Controller
             'usuario' => $usuario
         ]);
     }
+
 
     /**
      * Eliminar un usuario (soft delete, solo desactivar)

@@ -14,7 +14,7 @@ use Carbon\Carbon;
 class VueloController extends Controller
 {
     /**
-     * Listar todos los vuelos con filtros
+     * Listar todos los vuelos con filtros y paginación
      */
     public function index(Request $request)
     {
@@ -50,11 +50,91 @@ class VueloController extends Controller
             $query->where('avioneta_id', $request->avioneta_id);
         }
 
-        $vuelos = $query->orderBy('fecha', 'desc')
-                        ->orderBy('hora_inicio', 'desc')
-                        ->get();
+        // Búsqueda general (por nombre de alumno, tutor o código de avioneta)
+        if ($request->has('search') && $request->search != '') {
+            $search = $request->search;
+            $query->where(function($q) use ($search) {
+                $q->whereHas('alumno', function($q2) use ($search) {
+                    $q2->where('nombre', 'like', "%{$search}%")
+                       ->orWhere('apellido', 'like', "%{$search}%");
+                })
+                ->orWhereHas('tutor', function($q2) use ($search) {
+                    $q2->where('nombre', 'like', "%{$search}%")
+                       ->orWhere('apellido', 'like', "%{$search}%");
+                })
+                ->orWhereHas('avioneta', function($q2) use ($search) {
+                    $q2->where('codigo', 'like', "%{$search}%")
+                       ->orWhere('modelo', 'like', "%{$search}%");
+                });
+            });
+        }
+
+        // Ordenar de más antiguo a más reciente
+        $query->orderBy('fecha', 'asc')
+              ->orderBy('hora_inicio', 'asc');
+
+        // Paginación
+        $perPage = $request->get('per_page', 10);
+        $vuelos = $query->paginate($perPage);
 
         return response()->json($vuelos);
+    }
+
+    /**
+     * Buscar usuarios (alumnos o tutores) para autocompletado
+     */
+    public function buscarUsuarios(Request $request)
+    {
+        $query = Usuario::where('activo', true);
+
+        // Filtrar por rol si se especifica
+        if ($request->has('rol') && $request->rol != '') {
+            $query->where('rol', $request->rol);
+        }
+
+        // Búsqueda por nombre o apellido
+        if ($request->has('search') && $request->search != '') {
+            $search = $request->search;
+            $query->where(function($q) use ($search) {
+                $q->where('nombre', 'like', "%{$search}%")
+                  ->orWhere('apellido', 'like', "%{$search}%")
+                  ->orWhere('correo', 'like', "%{$search}%");
+            });
+        }
+
+        $usuarios = $query->select('id_usuario', 'nombre', 'apellido', 'correo', 'rol')
+                         ->limit(10)
+                         ->get();
+
+        return response()->json($usuarios);
+    }
+
+    /**
+     * Buscar avionetas para autocompletado
+     */
+    public function buscarAvionetas(Request $request)
+    {
+        $query = Avioneta::query();
+
+        // Solo avionetas activas por defecto
+        if (!$request->has('incluir_todas') || !$request->incluir_todas) {
+            $query->where('estado', 'Activo');
+        }
+
+        // Búsqueda por código o modelo
+        if ($request->has('search') && $request->search != '') {
+            $search = $request->search;
+            $query->where(function($q) use ($search) {
+                $q->where('codigo', 'like', "%{$search}%")
+                  ->orWhere('modelo', 'like', "%{$search}%");
+            });
+        }
+
+        $avionetas = $query->select('id_avioneta', 'codigo', 'modelo', 'estado')
+                          ->limit(10)
+                          ->get();
+
+        return response()->json($avionetas);
     }
 
     /**
@@ -268,14 +348,14 @@ class VueloController extends Controller
     }
 
     /**
-     * Obtener vuelos del tutor autenticado
+     * Obtener vuelos del tutor autenticado con paginación
      */
     public function misVuelos(Request $request)
     {
         $tutorId = auth()->user()->id_usuario;
         
         $query = Vuelo::with(['alumno', 'tutor', 'avioneta'])
-                     ->where('tutor_id', $tutorId);
+                    ->where('tutor_id', $tutorId);
 
         // Filtrar por estado
         if ($request->has('estado') && $request->estado != '') {
@@ -292,10 +372,18 @@ class VueloController extends Controller
             $query->porRangoFechas($request->fecha_inicio, $request->fecha_fin);
         }
 
-        $vuelos = $query->orderBy('fecha', 'asc')
-                        ->orderBy('hora_inicio', 'asc')
-                        ->get();
+        // Ordenar cronológicamente (más antiguos primero)
+        $query->orderBy('fecha', 'asc')
+            ->orderBy('hora_inicio', 'asc');
 
+        // Paginación (si se solicita)
+        if ($request->get('paginate', false)) {
+            $perPage = $request->get('per_page', 10);
+            return response()->json($query->paginate($perPage));
+        }
+
+        // Sin paginación (comportamiento anterior)
+        $vuelos = $query->get();
         return response()->json($vuelos);
     }
 

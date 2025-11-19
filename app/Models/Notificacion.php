@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Mail\VueloNotificationMail;
+use Illuminate\Support\Facades\Mail;
 
 class Notificacion extends Model
 {
@@ -63,39 +65,69 @@ class Notificacion extends Model
         return $query->where('usuario_id', $usuarioId);
     }
 
-    // Crear notificación de vuelo asignado
+    // Crear notificación de vuelo asignado CON EMAIL
     public static function crearNotificacionVueloAsignado($vuelo)
     {
-        self::create([
+        $notificacion = self::create([
             'usuario_id' => $vuelo->alumno_id,
             'vuelo_id' => $vuelo->id_vuelo,
             'tipo' => 'Vuelo Asignado',
             'titulo' => 'Nuevo Vuelo Asignado',
             'mensaje' => "Se te ha asignado un vuelo para el {$vuelo->fecha} a las {$vuelo->hora_inicio} con el tutor {$vuelo->tutor->nombre_completo}.",
         ]);
+
+        // Enviar email
+        try {
+            Mail::to($vuelo->alumno->correo)
+                ->send(new VueloNotificationMail('asignado', $vuelo, $vuelo->alumno));
+        } catch (\Exception $e) {
+            \Log::error('Error enviando email: ' . $e->getMessage());
+        }
+
+        return $notificacion;
     }
 
-    // Crear notificación de vuelo cancelado
+    // Crear notificación de vuelo cancelado CON EMAIL
     public static function crearNotificacionVueloCancelado($vuelo)
     {
-        self::create([
+        $notificacion = self::create([
             'usuario_id' => $vuelo->alumno_id,
             'vuelo_id' => $vuelo->id_vuelo,
             'tipo' => 'Vuelo Cancelado',
             'titulo' => 'Vuelo Cancelado',
             'mensaje' => "Tu vuelo programado para el {$vuelo->fecha} a las {$vuelo->hora_inicio} ha sido cancelado.",
         ]);
+
+        // Enviar email
+        try {
+            Mail::to($vuelo->alumno->correo)
+                ->send(new VueloNotificationMail('cancelado', $vuelo, $vuelo->alumno));
+        } catch (\Exception $e) {
+            \Log::error('Error enviando email: ' . $e->getMessage());
+        }
+
+        return $notificacion;
     }
 
-    // Crear notificación de vuelo modificado
+    // Crear notificación de vuelo modificado CON EMAIL
     public static function crearNotificacionVueloModificado($vuelo)
     {
-        self::create([
+        $notificacion = self::create([
             'usuario_id' => $vuelo->alumno_id,
             'vuelo_id' => $vuelo->id_vuelo,
             'tipo' => 'Vuelo Modificado',
             'titulo' => 'Vuelo Modificado',
             'mensaje' => "Tu vuelo ha sido modificado. Nueva fecha: {$vuelo->fecha} a las {$vuelo->hora_inicio}.",
         ]);
+
+        // Enviar email
+        try {
+            Mail::to($vuelo->alumno->correo)
+                ->send(new VueloNotificationMail('modificado', $vuelo, $vuelo->alumno));
+        } catch (\Exception $e) {
+            \Log::error('Error enviando email: ' . $e->getMessage());
+        }
+
+        return $notificacion;
     }
 }

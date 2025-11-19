@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\ReporteController;
 use App\Http\Controllers\Api\BitacoraController;
 use App\Http\Controllers\Api\TutorAlumnoController;
 use App\Http\Controllers\Api\TutorDisponibilidadController;
+use App\Http\Controllers\Api\AlumnoController;
 
 
 // Rutas públicas
@@ -46,6 +47,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('vuelos', VueloController::class);
         Route::post('vuelos/{id}/cambiar-estado', [VueloController::class, 'cambiarEstado']);
         Route::get('vuelos-estadisticas', [VueloController::class, 'estadisticas']);
+
+        // Nuevas rutas para búsqueda/autocompletado
+        Route::get('buscar-usuarios', [VueloController::class, 'buscarUsuarios']);
+        Route::get('buscar-avionetas', [VueloController::class, 'buscarAvionetas']);
         
         // Reportes y Dashboard
         Route::get('reportes/dashboard', [ReporteController::class, 'dashboard']);
@@ -97,5 +102,16 @@ Route::middleware('auth:sanctum')->group(function () {
     
     Route::middleware('checkRole:Alumno')->group(function () {
         // Rutas solo para alumnos
+        // Dashboard y estadísticas
+        Route::get('alumno/dashboard', [AlumnoController::class, 'dashboard']);
+        Route::get('alumno/mi-progreso', [AlumnoController::class, 'miProgreso']);
+        
+        // Horario y vuelos
+        Route::get('alumno/horario-semanal', [AlumnoController::class, 'horarioSemanal']);
+        Route::get('alumno/historial-vuelos', [AlumnoController::class, 'historialVuelos']);
+        Route::get('alumno/vuelo/{id}', [AlumnoController::class, 'verVuelo']);
+        
+        // Bitácoras
+        Route::get('alumno/bitacora/{vueloId}', [AlumnoController::class, 'verBitacora']);
     });
 });
